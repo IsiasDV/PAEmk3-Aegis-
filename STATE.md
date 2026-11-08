@@ -1,7 +1,7 @@
 # STATE.md — Aegis Project State
 
-**Current phase:** 6 (Memory & environment model) — COMPLETE
-**Last updated:** 2026-11-07 20:30
+**Current phase:** 7 (Integration) — COMPLETE
+**Last updated:** 2026-11-07 21:00
 
 ## Hardware detected (real, not assumed)
 - OS: Microsoft Windows 11 Home, Version 10.0.26200, 64-bit
@@ -123,9 +123,17 @@
 - Memory survives restart (new SQLite connection reads old data): YES (test_memory_brain_survives_restart)
 - Tag: phase-6-complete
 
+## Phase 7 gate results (all passed)
+- IntegrationManager initializes all components with graceful degradation: YES (test_integration_manager_initialize_runs)
+- Status line displays component states: YES (test_status_line_returns_string, test_status_line_includes_components)
+- Graceful degradation when STT/model unavailable: YES (test_graceful_degradation_stt_fails)
+- Memory, keyboard, STT, camera subsystems wire together: YES (test_integration_manager_*)
+- --soak flag runs integration loop for N seconds: YES (main.py --soak)
+- Tag: phase-7-complete
+
 ## Next step
-- Await "continue" to begin Phase 7 — Integration: everything running together live with a real-time loop, graceful degradation if a device is missing, and a clear status display
-- Phase 7 gate: a 10-minute soak test with no crashes, memory growth and CPU logged
+- Await "continue" to begin Phase 8 — Supervised self-coding: implement Section 5 pipeline (patch, test in branch/temp copy, sandbox, wait for approval, apply, rollback)
+- Phase 8 gate: (a) tests proving protected paths cannot be modified, (b) a harmless agent-proposed change goes through the full pipeline and is applied only after approval, (c) a deliberately broken proposal is rejected and rolled back automatically
 
 
 

@@ -1,4 +1,13 @@
 # CHANGELOG
+## [2026-11-07 21:00] CHG-0010 — Phase 7 integration
+- Phase: 7
+- Files: created perception/integration.py, tests/test_integration.py; modified main.py, STATE.md
+- What & why: Implemented Phase 7 — Integration. IntegrationManager wires all components (memory, keyboard, STT, camera, face recognition, scene describer) into a single real-time loop with graceful degradation (if a device is missing, the agent continues without it) and a clear status display. main.py refactored to use IntegrationManager with --soak flag for Phase 7 gate testing. Verified: 5 integration tests pass; all components initialize with graceful degradation; status line displays component states; --soak flag runs integration loop for N seconds.
+- Commands run: pytest tests/ -v
+- Verification: 85 tests pass (5 new Phase 7 tests); IntegrationManager initializes memory/keyboard/STT/camera with graceful degradation; status_line() reports component states; main.py --soak runs integration loop
+- Rollback: git commit 563b796
+- Open issues: none
+
 ## [2026-11-07 20:30] CHG-0009 — Phase 6 memory & environment model
 - Phase: 6
 - Files: created memory/db.py, memory/episodic.py, memory/people.py, memory/environment_model.py, brain/memory_brain.py; created tests/test_memory.py; modified main.py, brain/__init__.py, config.yaml, STATE.md

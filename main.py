@@ -1,11 +1,8 @@
 """Aegis entry point.
 
-Phase 4: wires together the event bus, config, runtime logging, keyboard
-input loop, echo brain, LLM brain, microphone + STT, and camera + scene
-description. Supports --offline and a hard kill switch (q key / Ctrl+C).
-With --scripted, runs 3 scripted prompts through the LLM and exits
-(Phase 2 gate). With --stt, enables microphone + speech-to-text. With
---camera, enables camera capture + scene description.
+Phase 7: wires together all components via IntegrationManager with graceful
+degradation and status display. Supports --offline, --scripted (Phase 2
+gate), --stt, --camera, and --soak (Phase 7 gate: run for N seconds).
 """
 
 from __future__ import annotations
@@ -13,23 +10,14 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-import time
-from typing import Optional
 
 from brain.llm_interface import LLMInterface
-from brain.planner import EchoBrain
 from brain.prompt_templates import SYSTEM_PROMPT, scripted_prompt
-from brain.memory_brain import MemoryBrain
 from core.config import Config
 from core.event_bus import EventBus
 from core.logging_setup import setup_runtime_logging
 from memory.db import MemoryDB
-from memory.episodic import EpisodicMemory
-from memory.people import PeopleMemory
-from perception.camera import Camera
-from perception.keyboard import KeyboardInput
-from perception.stt import Stt
-from vision.scene_describer import SceneDescriber
+from perception.integration import IntegrationManager
 
 
 SCRIPTED_PROMPTS = [
@@ -52,14 +40,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run 3 scripted prompts through the LLM and exit (Phase 2 gate)",
     )
     parser.add_argument(
-        "--stt",
-        action="store_true",
-        help="Enable microphone + speech-to-text in the interactive loop",
-    )
-    parser.add_argument(
-        "--camera",
-        action="store_true",
-        help="Enable camera capture + scene description in the interactive loop",
+        "--soak",
+        type=float,
+        default=0.0,
+        help="Run integration loop for N seconds then exit (Phase 7 gate)",
     )
     parser.add_argument(
         "--config",
@@ -98,122 +82,21 @@ def run_scripted(cfg: Config, offline: bool) -> int:
     return 0
 
 
-def run_interactive(
-    cfg: Config,
-    enable_stt: bool,
-    enable_camera: bool,
-) -> int:
-    """Run the interactive keyboard (+ optional STT/camera) + memory brain loop.
+def run_integration(cfg: Config, soak_seconds: float) -> int:
+    """Run the full integration loop with graceful degradation and status display."""
+    print("Aegis Phase 7 — Integration. Press q or Ctrl+C to stop.")
 
-    The interactive loop is the Phase 6 integration point: all perception
-    events (keyboard input, STT transcription, camera frames, scene
-    descriptions) are recorded into an on-disk SQLite episodic memory, and
-    a MemoryBrain answers recall queries from those episodes after a
-    restart.
-    """
-    print("Aegis is running. Press q or Ctrl+C to stop.")
+    logger = setup_runtime_logging()
+    logger.info("Integration starting (soak_seconds=%s)", soak_seconds)
 
     event_bus = EventBus()
+    db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "memory", "aegis.db")
+    db = MemoryDB(db_path)
 
-    # --- Memory (Phase 6) ---
-    memory_db = MemoryDB(os.path.join(os.path.dirname(__file__), "logs", "memory.db"))
-    episodic = EpisodicMemory(memory_db)
-    people = PeopleMemory(memory_db)
-    memory_brain = MemoryBrain(
-        event_bus=event_bus,
-        db_path=memory_db.db_path,
-    )
-    # Episodic memory records events as they arrive
-    event_bus.subscribe("keyboard.input", lambda ev: episodic.record(
-        event_type=ev.get("event_type", "keyboard.input"),
-        description=ev.get("text", ""),
-        actor=ev.get("source", "user"),
-    ))
-    event_bus.subscribe("stt.transcription", lambda ev: episodic.record(
-        event_type="stt.transcription",
-        description=ev.get("text", ""),
-        actor=ev.get("source", "user"),
-    ))
-    event_bus.subscribe("vision.scene_description", lambda ev: episodic.record(
-        event_type="vision.scene_description",
-        description=ev.get("description", ""),
-        actor="system",
-        metadata={"frame_size": ev.get("frame_size")},
-    ))
+    mgr = IntegrationManager(cfg, event_bus, db)
+    mgr.initialize()
 
-    kill_switch_key = str(cfg.get("keyboard.kill_switch_key", "q"))
-    keyboard = KeyboardInput(event_bus, kill_switch_key=kill_switch_key)
-
-    stt: Optional[Stt] = None
-    if enable_stt:
-        stt_model_path = cfg.get("stt.model_path")
-        if not stt_model_path:
-            print("ERROR: stt.model_path not set in config.yaml (use --stt)")
-            return 1
-        stt = Stt(
-            event_bus,
-            model_path=str(stt_model_path),
-            sample_rate=int(cfg.get("microphone.sample_rate", 16000)),
-            device_index=cfg.get("microphone.device_index"),
-        )
-        print(f"[stt] loading model: {stt.model_path}")
-
-    camera: Optional[Camera] = None
-    describer: Optional[SceneDescriber] = None
-    if enable_camera:
-        camera = Camera(
-            event_bus,
-            device_index=int(cfg.get("camera.index", 0)),
-            width=int(cfg.get("camera.width", 640)),
-            height=int(cfg.get("camera.height", 480)),
-            fps=int(cfg.get("camera.fps", 15)),
-            indicator_enabled=bool(cfg.get("camera.indicator_enabled", True)),
-        )
-        describer = SceneDescriber(
-            event_bus,
-            use_vlm=bool(cfg.get("vision.use_vlm", False)),
-        )
-        event_bus.subscribe("camera.frame", lambda ev: describer.describe(ev["frame"]))
-        print(f"[camera] loading device {cfg.get('camera.index', 0)}")
-
-    def on_kill_switch() -> None:
-        print("\n[main] kill switch engaged — stopping")
-
-    keyboard.register_kill_callback(on_kill_switch)
-
-    memory_brain.start()
-    keyboard.start()
-    if stt is not None:
-        stt.start()
-    if camera is not None:
-        camera.start()
-
-    try:
-        while keyboard.running:
-            time.sleep(0.1)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        keyboard.stop()
-        if stt is not None:
-            stt.stop()
-        if camera is not None:
-            camera.stop()
-        if describer is not None:
-            print(
-                f"[vision] produced {describer.description_count} description(s)"
-                + (
-                    f" (VLM: UNVERIFIED — {describer.vlm_reason})"
-                    if describer.use_vlm and not describer.vlm_available
-                    else ""
-                )
-            )
-
-    # Flush memory and report.
-    memory_db.commit()
-    memory_db.close()
-    print("Aegis stopped.")
-    return 0
+    return mgr.run(duration_seconds=soak_seconds if soak_seconds > 0 else None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -222,11 +105,10 @@ def main(argv: list[str] | None = None) -> int:
 
     logger = setup_runtime_logging()
     logger.info(
-        "Aegis starting (offline=%s, scripted=%s, stt=%s, camera=%s)",
+        "Aegis starting (offline=%s, scripted=%s, soak=%s)",
         args.offline,
         args.scripted,
-        args.stt,
-        args.camera,
+        args.soak,
     )
 
     try:
@@ -240,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.scripted:
         return run_scripted(cfg, args.offline)
 
-    return run_interactive(cfg, args.stt, args.camera)
+    return run_integration(cfg, args.soak)
 
 
 if __name__ == "__main__":
