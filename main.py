@@ -28,6 +28,17 @@ from interfaces.web_server import WebInterface
 from display.monitor_display import MonitorDisplay
 
 
+def _resolve_path(path_str: str | None, config_path: str) -> str | None:
+    """Resolve a config path relative to the config file directory if needed."""
+    if path_str is None:
+        return None
+    path_str = str(path_str)
+    if os.path.isabs(path_str):
+        return path_str
+    config_dir = os.path.dirname(os.path.abspath(config_path))
+    return os.path.abspath(os.path.join(config_dir, path_str))
+
+
 SCRIPTED_PROMPTS = [
     "What are you?",
     "Describe what you can do right now.",
@@ -106,12 +117,12 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def run_scripted(cfg: Config, offline: bool) -> int:
+def run_scripted(cfg: Config, offline: bool, config_path: str = "config.yaml") -> int:
     """Run 3 scripted prompts through the local LLM and print responses."""
     if offline:
         print("[offline] enforced — no network access")
 
-    model_path = cfg.get("llm.model_path")
+    model_path = _resolve_path(cfg.get("llm.model_path"), config_path)
     if not model_path:
         print("ERROR: llm.model_path not set in config.yaml")
         return 1
@@ -140,6 +151,7 @@ def run_agent(
     start_web: bool = False,
     start_display: bool = False,
     offline: bool = False,
+    config_path: str = "config.yaml",
 ) -> int:
     """Run Mark 3 agent mode: terminal chat with tool-calling loop.
 
@@ -163,7 +175,7 @@ def run_agent(
     ks.start()
 
     # Load LLM
-    model_path = cfg.get("llm.model_path")
+    model_path = _resolve_path(cfg.get("llm.model_path"), config_path)
     if not model_path:
         print("ERROR: llm.model_path not set in config.yaml")
         return 1
@@ -294,7 +306,7 @@ def run_gui(cfg: Config, start_web: bool = False, start_display: bool = False, o
     ks = get_kill_switch()
     ks.start()
 
-    model_path = cfg.get("llm.model_path")
+    model_path = _resolve_path(cfg.get("llm.model_path"), config_path)
     if not model_path:
         _show_gui_error("ERROR: llm.model_path not set in config.yaml")
         return 1
@@ -355,7 +367,7 @@ def run_gui(cfg: Config, start_web: bool = False, start_display: bool = False, o
     return 0
 
 
-def run_web_only(cfg: Config, start_display: bool = False, offline: bool = False) -> int:
+def run_web_only(cfg: Config, start_display: bool = False, offline: bool = False, config_path: str = "config.yaml") -> int:
     """Run only the web interface (no terminal chat)."""
     if offline:
         print("[offline] enforced — no agent internet access")
@@ -370,7 +382,7 @@ def run_web_only(cfg: Config, start_display: bool = False, offline: bool = False
     ks.start()
 
     # Load LLM
-    model_path = cfg.get("llm.model_path")
+    model_path = _resolve_path(cfg.get("llm.model_path"), config_path)
     if not model_path:
         print("ERROR: llm.model_path not set in config.yaml")
         return 1
@@ -487,13 +499,13 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
     if args.scripted:
-        return run_scripted(cfg, args.offline)
+        return run_scripted(cfg, args.offline, config_path=args.config)
 
     if args.web_only:
-        return run_web_only(cfg, start_display=args.display, offline=args.offline)
+        return run_web_only(cfg, start_display=args.display, offline=args.offline, config_path=args.config)
 
     if args.agent:
-        return run_agent(cfg, start_web=args.web, start_display=args.display, offline=args.offline)
+        return run_agent(cfg, start_web=args.web, start_display=args.display, offline=args.offline, config_path=args.config)
 
     if args.gui:
         return run_gui(cfg, start_web=args.web, start_display=args.display, offline=args.offline, config_path=args.config)

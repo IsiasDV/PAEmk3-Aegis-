@@ -63,12 +63,12 @@ class LLMInterface:
             _spec = importlib.util.find_spec("gpt4all")
             if _spec is not None and _spec.origin:
                 _pkg_dir = os.path.dirname(_spec.origin)
-                _candidate = os.path.join(_pkg_dir, "llmodel_DO_NOT_MODIFY", "build")
+                _candidate = os.path.join(_pkg_dir, "libmodel_DO_NOT_MODIFY", "build")
                 if os.path.isdir(_candidate):
                     _lib_dir = _candidate
             # PyInstaller onefile fallback: look under sys._MEIPASS.
             if _lib_dir is None and getattr(_sys, "frozen", False) and hasattr(_sys, "_MEIPASS"):
-                _candidate = os.path.join(_sys._MEIPASS, "gpt4all", "llmodel_DO_NOT_MODIFY", "build")
+                _candidate = os.path.join(_sys._MEIPASS, "gpt4all", "libmodel_DO_NOT_MODIFY", "build")
                 if os.path.isdir(_candidate):
                     _lib_dir = _candidate
             if _lib_dir is not None and hasattr(os, "add_dll_directory"):
