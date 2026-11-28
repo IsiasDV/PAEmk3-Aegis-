@@ -360,7 +360,33 @@ def run_gui(cfg: Config, start_web: bool = False, start_display: bool = False, o
 
     voice_cfg = config_dict.get("voice", {}) if isinstance(config_dict, dict) else {}
     voice = VoiceRuntime.from_config(config_dict, dim=64) if voice_cfg.get("enabled", False) else None
-    app = GuiAgentApp(agent, voice=voice, config_path=config_path)
+
+    tts_runtime = TTSRuntime.from_config(config_dict)
+
+    stt = None
+    stt_cfg = config_dict.get("stt", {}) if isinstance(config_dict, dict) else {}
+    if isinstance(stt_cfg, dict) and stt_cfg.get("model_path"):
+        from perception.stt import Stt
+
+        stt_model = _resolve_path(str(stt_cfg["model_path"]), config_path)
+        mic_cfg = config_dict.get("microphone", {}) if isinstance(config_dict, dict) else {}
+        try:
+            stt = Stt(
+                event_bus,
+                model_path=str(stt_model),
+                sample_rate=int(mic_cfg.get("sample_rate", 16000)),
+                device_index=mic_cfg.get("device_index") or None,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logging.warning("STT init skipped: %s", exc)
+
+    app = GuiAgentApp(
+        agent,
+        voice=voice,
+        config_path=config_path,
+        tts_runtime=tts_runtime,
+        stt=stt,
+    )
     app.run()
 
     ks.stop()

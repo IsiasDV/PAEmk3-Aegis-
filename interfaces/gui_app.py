@@ -25,8 +25,17 @@ from tkinter import scrolledtext, ttk, messagebox
 from brain.agent_loop import AgentLoop
 from brain.agent_voice_bridge import AgentVoiceBridge
 from brain.llm_interface import LLMInterface
+from brain.tts import TTSRuntime
 from brain.voice_runtime import VoiceRuntime
 from core.config import Config
+
+# Optional microphone + STT (degraded gracefully if unavailable)
+try:
+    from perception.stt import Stt
+
+    _STT_AVAILABLE = True
+except Exception:  # pragma: no cover - optional deps
+    _STT_AVAILABLE = False
 from core.event_bus import EventBus
 from core.kill_switch import get_kill_switch
 from core.logging_setup import setup_runtime_logging
@@ -53,10 +62,14 @@ class GuiAgentApp:
         agent: AgentLoop,
         voice: VoiceRuntime | None = None,
         config_path: str | None = None,
+        tts_runtime: TTSRuntime | None = None,
+        stt: Stt | None = None,
     ) -> None:
         self.agent = agent
         self.voice = voice
         self.bridge = AgentVoiceBridge(agent=agent, voice=voice) if voice is not None else None
+        self.tts = tts_runtime
+        self.stt = stt
         self.config_path: Path = Path(config_path) if config_path is not None else self.DEFAULT_CONFIG_PATH
         self.config_dict: dict = self._load_config_dict()
         self.root: tk.Tk | None = None
@@ -78,6 +91,9 @@ class GuiAgentApp:
         self._camera: object | None = None
         self._camera_running = False
         self._camera_job: str | None = None  # Tk after id
+        self._listen_btn: ttk.Button | None = None
+        self._listening = False
+        self._tts_thread: threading.Thread | None = None
 
     # ------------------------------------------------------------------
     # Robot face (procedural, no image assets)
@@ -219,8 +235,10 @@ class GuiAgentApp:
             while True:
                 item = self._queue.get_nowait()
                 if item.get("kind") == "response":
-                    self._log(f"Aegis: {item.get('text', '')}")
+                    response_text = item.get("text", "")
+                    self._log(f"Aegis: {response_text}")
                     self._set_listening(False)
+                    self._speak_response(response_text)
                 elif item.get("kind") == "error":
                     self._log(f"Error: {item.get('text', '')}")
                     self._set_listening(False)
@@ -271,6 +289,82 @@ class GuiAgentApp:
             if self.bridge is not None:
                 status_payload = self.bridge.status()
             self._queue.put({"kind": "status", "status": "idle", "payload": status_payload})
+
+    # ------------------------------------------------------------------
+    # Voice input (microphone -> STT -> agent) and speech output (TTS)
+    # ------------------------------------------------------------------
+
+    def _start_listening(self) -> None:
+        """Start live microphone transcription (vosk) in the background."""
+        if self._listening:
+            return
+        if not _STT_AVAILABLE:
+            messagebox.showinfo(
+                "Microphone unavailable",
+                "vosk/sounddevice are not installed in this build, so microphone input is unavailable.",
+            )
+            return
+        if self.stt is None:
+            messagebox.showinfo(
+                "STT not configured",
+                "Set stt.model_path in config.yaml and restart Aegis to enable microphone input.",
+            )
+            return
+        try:
+            self.stt.register_transcription_callback(self._on_stt_transcription)
+            self.stt.start()
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Microphone error", f"Could not start microphone: {exc}")
+            return
+        self._listening = True
+        if self._listen_btn is not None:
+            self._listen_btn.configure(text="Listening... (click to stop)")
+        self._log("[microphone] listening started — speak to talk to Aegis")
+
+    def _stop_listening(self) -> None:
+        if not self._listening:
+            return
+        if self.stt is not None:
+            try:
+                self.stt.stop()
+            except Exception:  # noqa: BLE001
+                pass
+        self._listening = False
+        if self._listen_btn is not None:
+            self._listen_btn.configure(text="Listen")
+        self._log("[microphone] listening stopped")
+
+    def _toggle_listening(self) -> None:
+        if self._listening:
+            self._stop_listening()
+        else:
+            self._start_listening()
+
+    def _on_stt_transcription(self, text: str) -> None:
+        """Called from the STT background thread; marshal into the Tk loop."""
+        if not text:
+            return
+        if self.root is not None:
+            self.root.after(0, lambda t=text: self._dispatch_stt_text(t))
+
+    def _dispatch_stt_text(self, text: str) -> None:
+        """Feed a speech transcription into the agent like typed text."""
+        if self._worker is not None and self._worker.is_alive():
+            self._log(f"User (voice): {text} [not processed — Aegis is busy]")
+            return
+        self.send(text)
+
+    def _speak_response(self, text: str) -> None:
+        """Speak the agent's response in a daemon thread (keeps GUI responsive)."""
+        if self.tts is None or not self.tts.enabled or not (text or "").strip():
+            return
+        def _worker() -> None:
+            try:
+                self.tts.speak(text)
+            except Exception:  # noqa: BLE001
+                pass
+        self._tts_thread = threading.Thread(target=_worker, daemon=True)
+        self._tts_thread.start()
 
     # ------------------------------------------------------------------
     # Settings menu (edit config.yaml-backed values in-app)
@@ -401,12 +495,14 @@ class GuiAgentApp:
         self.chat_log.configure(state="disabled")
         self.chat_log.pack(fill=tk.BOTH, expand=True)
 
-        # Bottom: input + send
+        # Bottom: input + send + listen
         bottom = ttk.Frame(self.root)
         bottom.pack(side=tk.BOTTOM, fill=tk.X, padx=10, pady=(8, 10))
         self.entry = tk.Entry(bottom, width=90)
         self.entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
         self.entry.bind("<Return>", lambda _e: self._on_send())
+        self._listen_btn = ttk.Button(bottom, text="Listen", command=self._toggle_listening)
+        self._listen_btn.pack(side=tk.RIGHT, padx=(8, 0))
         send_btn = ttk.Button(bottom, text="Send", command=self._on_send)
         send_btn.pack(side=tk.RIGHT, padx=(8, 0))
 
@@ -427,6 +523,7 @@ class GuiAgentApp:
 
     def _on_close(self) -> None:
         self._stop_camera()
+        self._stop_listening()
         if self.root is not None:
             self.root.destroy()
 
@@ -463,7 +560,35 @@ def main(argv: list[str] | None = None) -> int:
 
     voice_cfg = config_dict.get("voice", {}) if isinstance(config_dict, dict) else {}
     voice = VoiceRuntime.from_config(config_dict, dim=64) if voice_cfg.get("enabled", False) else None
-    app = GuiAgentApp(agent, voice=voice, config_path=args.config)
+
+    tts_runtime = TTSRuntime.from_config(config_dict)
+
+    stt = None
+    stt_cfg = config_dict.get("stt", {}) if isinstance(config_dict, dict) else {}
+    if _STT_AVAILABLE and isinstance(stt_cfg, dict) and stt_cfg.get("model_path"):
+        model_path = str(stt_cfg["model_path"])
+        if not os.path.isabs(model_path):
+            model_path = os.path.abspath(
+                os.path.join(os.path.dirname(os.path.abspath(args.config)), model_path)
+            )
+        mic_cfg = config_dict.get("microphone", {}) if isinstance(config_dict, dict) else {}
+        try:
+            stt = Stt(
+                event_bus,
+                model_path=model_path,
+                sample_rate=int(mic_cfg.get("sample_rate", 16000)),
+                device_index=mic_cfg.get("device_index"),
+            )
+        except Exception as exc:  # noqa: BLE001
+            logging.warning("STT init skipped: %s", exc)
+
+    app = GuiAgentApp(
+        agent,
+        voice=voice,
+        config_path=args.config,
+        tts_runtime=tts_runtime,
+        stt=stt,
+    )
     app.run()
     return 0
 

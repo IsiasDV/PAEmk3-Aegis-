@@ -1,12 +1,19 @@
 # -*- mode: python ; coding: utf-8 -*-
+from PyInstaller.utils.hooks import collect_all
+
+datas = []
+binaries = []
+hiddenimports = []
+tmp_ret = collect_all('gpt4all')
+datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 
 a = Analysis(
-    ['C:/Users/conta/Documents/DayToDayProjects/Portable Artificial Employee Mark 3/aegis/gui_entry.py'],
+    ['gui_entry.py'],
     pathex=[],
-    binaries=[],
-    datas=[('C:/Users/conta/Documents/DayToDayProjects/Portable Artificial Employee Mark 3/aegis/.venv/Lib/site-packages/gpt4all', 'gpt4all')],
-    hiddenimports=[],
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

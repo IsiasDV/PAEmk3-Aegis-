@@ -63,12 +63,12 @@ class LLMInterface:
             _spec = importlib.util.find_spec("gpt4all")
             if _spec is not None and _spec.origin:
                 _pkg_dir = os.path.dirname(_spec.origin)
-                _candidate = os.path.join(_pkg_dir, "libmodel_DO_NOT_MODIFY", "build")
+                _candidate = os.path.join(_pkg_dir, "llmodel_DO_NOT_MODIFY", "build")
                 if os.path.isdir(_candidate):
                     _lib_dir = _candidate
             # PyInstaller onefile fallback: look under sys._MEIPASS.
             if _lib_dir is None and getattr(_sys, "frozen", False) and hasattr(_sys, "_MEIPASS"):
-                _candidate = os.path.join(_sys._MEIPASS, "gpt4all", "libmodel_DO_NOT_MODIFY", "build")
+                _candidate = os.path.join(_sys._MEIPASS, "gpt4all", "llmodel_DO_NOT_MODIFY", "build")
                 if os.path.isdir(_candidate):
                     _lib_dir = _candidate
             if _lib_dir is not None and hasattr(os, "add_dll_directory"):
@@ -76,6 +76,35 @@ class LLMInterface:
                     os.add_dll_directory(_lib_dir)
                 except OSError:
                     pass
+            # Belt-and-suspenders: also try the installed venv location as fallback,
+            # so frozen onefile builds that don't extract the DLLs still work
+            # when the user has the project folder with .venv on disk.
+            if _lib_dir is None and getattr(_sys, "frozen", False):
+                _exe_dir = os.path.dirname(_sys.executable)
+                _venv_candidates = [
+                    os.path.join(_exe_dir, ".venv", "Lib", "site-packages", "gpt4all", "llmodel_DO_NOT_MODIFY", "build"),
+                    os.path.join(_exe_dir, "..", ".venv", "Lib", "site-packages", "gpt4all", "llmodel_DO_NOT_MODIFY", "build"),
+                ]
+                for _vc in _venv_candidates:
+                    if os.path.isdir(_vc):
+                        _lib_dir = _vc
+                        break
+            if _lib_dir is not None and hasattr(os, "add_dll_directory"):
+                try:
+                    os.add_dll_directory(_lib_dir)
+                except OSError:
+                    pass
+            # Some gpt4all versions expect the DLL to be named libllmodel.dll but
+            # the package ships llmodel.dll. Create a copy if needed.
+            if _lib_dir is not None:
+                _src = os.path.join(_lib_dir, "llmodel.dll")
+                _dst = os.path.join(_lib_dir, "libllmodel.dll")
+                if os.path.isfile(_src) and not os.path.isfile(_dst):
+                    try:
+                        import shutil
+                        shutil.copy2(_src, _dst)
+                    except OSError:
+                        pass
             # Belt-and-suspenders: put the DLL dir on PATH for any loader that
             # searches PATH instead of the add_dll_directory list.
             if _lib_dir is not None:
