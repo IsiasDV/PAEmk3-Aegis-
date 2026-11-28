@@ -35,6 +35,21 @@ SCRIPTED_PROMPTS = [
 ]
 
 
+def _show_gui_error(message: str) -> None:
+    """Show a visible error dialog when running in GUI mode (windowed exe hides console)."""
+    try:
+        import tkinter as tk
+        from tkinter import messagebox
+
+        root = tk.Tk()
+        root.withdraw()
+        messagebox.showerror("Aegis — startup error", message)
+        root.destroy()
+    except Exception:
+        # Fall back to console output when no display is available.
+        print(message)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Aegis — local live-interactive AI agent")
     parser.add_argument(
@@ -281,7 +296,11 @@ def run_gui(cfg: Config, start_web: bool = False, start_display: bool = False, o
 
     model_path = cfg.get("llm.model_path")
     if not model_path:
-        print("ERROR: llm.model_path not set in config.yaml")
+        _show_gui_error("ERROR: llm.model_path not set in config.yaml")
+        return 1
+
+    if not os.path.exists(str(model_path)):
+        _show_gui_error(f"LLM model not found at: {model_path}\nThe GUI cannot start without the LLM model. Check config.yaml (llm.model_path).")
         return 1
 
     llm = LLMInterface(
@@ -290,7 +309,11 @@ def run_gui(cfg: Config, start_web: bool = False, start_display: bool = False, o
         temperature=float(cfg.get("llm.temperature", 0.7)),
     )
     print(f"[brain] loading model: {llm.model_name} ({llm.model_size_mb:.1f} MB)")
-    llm.load()
+    try:
+        llm.load()
+    except Exception as exc:
+        _show_gui_error(f"Failed to load LLM model '{model_path}': {exc}")
+        return 1
 
     db_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "memory", "aegis.db")
     db = MemoryDB(db_path)
