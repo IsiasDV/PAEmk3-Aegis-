@@ -124,3 +124,4 @@ voice:
   enabled: false
   stt_engine: vosk
   tts_engine: piper
+  record_conversations: false   # record all voice turns (user input + agent response) for training/study

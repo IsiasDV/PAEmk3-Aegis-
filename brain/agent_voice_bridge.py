@@ -28,6 +28,26 @@ class AgentVoiceBridge:
         """Identify the speaker in *audio* through the voice runtime."""
         return self.voice.identify(audio=audio)
 
+    def run_turn(self, user_input: str, source: str = "user") -> str:
+        """Run one agent turn through the loop and record the voice conversation."""
+        response = self.agent.run_turn(user_input, source=source)
+        self.record_conversation(user_text=user_input, response=response, source=source)
+        return response
+
+    def record_conversation(
+        self,
+        user_text: str,
+        response: str,
+        source: str = "voice",
+    ) -> dict[str, Any] | None:
+        """Record a completed voice conversation turn (user input + agent response)."""
+        return self.voice.record_conversation(
+            speaker_id=None,
+            user_text=user_text,
+            response_text=response,
+            source=source,
+        )
+
     def train_from_directory(
         self,
         audio_dir,

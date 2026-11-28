@@ -95,7 +95,7 @@ class GuiAgentApp:
         self._worker.start()
 
     def _run_turn(self) -> None:
-        response = self.agent.run_turn(self._last_input, source="gui")
+        response = self.bridge.run_turn(self._last_input, source="gui") if self.bridge is not None else self.agent.run_turn(self._last_input, source="gui")
         status_payload = self.agent.status()
         if self.bridge is not None:
             status_payload = self.bridge.status()

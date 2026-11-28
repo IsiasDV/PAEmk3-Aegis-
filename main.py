@@ -243,9 +243,9 @@ def run_agent(
                     print(f"  {t['name']}: {t['description']} (destructive={t.get('destructive', False)})")
                 continue
 
-            # Run the agent turn
+            # Run the agent turn (voice recording hook via bridge when present)
             print("Agent: ", end="", flush=True)
-            response = agent.run_turn(user_input, source="stdin")
+            response = bridge.run_turn(user_input, source="stdin") if bridge is not None else agent.run_turn(user_input, source="stdin")
             print(response)
             print()
 

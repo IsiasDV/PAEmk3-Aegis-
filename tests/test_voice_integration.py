@@ -28,7 +28,11 @@ def test_voice_integrator_identify_returns_none_when_no_speakers_enrolled():
 
 def test_voice_integrator_status_reflects_enrolled_speakers():
     integrator = VoiceIntegrator(encoder=SpeakerEncoder(dim=8))
-    assert integrator.status() == {"enabled": True, "sample_rate": 16000, "speakers": []}
+    status = integrator.status()
+    assert status["enabled"] is True
+    assert status["sample_rate"] == 16000
+    assert status["speakers"] == []
+    assert status["record_conversations"] is False
     integrator.enroll("carol", b"audio-carol")
     status = integrator.status()
     assert status["enabled"] is True
