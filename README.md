@@ -37,6 +37,23 @@ aegis/
 - `q` key — hard kill switch (stops all capture immediately)
 - `Ctrl+C` — hard kill switch
 
+## Build (portable .exe)
+
+The Mark 3 GUI can be packaged into a standalone Windows executable with PyInstaller:
+
+1. Install the build tooling into the project venv:
+   ```bash
+   .venv\Scripts\python.exe -m pip install pyinstaller
+   ```
+2. Build the one-file, windowed exe:
+   ```bash
+   .venv\Scripts\python.exe -m PyInstaller --noconfirm --onefile --windowed gui_entry.py
+   ```
+   The portable binary is written to `dist\gui_entry.exe`.
+3. Copy the exe and the downloaded models / `config.yaml` to the target machine (model paths are absolute; repoint them or use the in-app Settings menu).
+
+The .exe bundles the Python code only — the LLM/STT/TTS model files still need to be present (or repointed) via `config.yaml`.
+
 ## Privacy
 - Face recognition is opt-in by enrollment only. Unenrolled faces are reported as "an unrecognized person" and never stored.
 - Face data stays local as embeddings only. No raw face images retained.
