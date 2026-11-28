@@ -53,6 +53,34 @@ class LLMInterface:
         if not os.path.exists(self.model_path):
             raise FileNotFoundError(f"LLM model not found: {self.model_path}")
         try:
+            # Frozen (PyInstaller) apps extract binaries to a temp dir; make the
+            # native gpt4all/llama.cpp DLL directory resolvable before the lazy
+            # gpt4all import triggers the native library load.
+            import importlib.util
+            import sys as _sys
+
+            _lib_dir = None
+            _spec = importlib.util.find_spec("gpt4all")
+            if _spec is not None and _spec.origin:
+                _pkg_dir = os.path.dirname(_spec.origin)
+                _candidate = os.path.join(_pkg_dir, "llmodel_DO_NOT_MODIFY", "build")
+                if os.path.isdir(_candidate):
+                    _lib_dir = _candidate
+            # PyInstaller onefile fallback: look under sys._MEIPASS.
+            if _lib_dir is None and getattr(_sys, "frozen", False) and hasattr(_sys, "_MEIPASS"):
+                _candidate = os.path.join(_sys._MEIPASS, "gpt4all", "llmodel_DO_NOT_MODIFY", "build")
+                if os.path.isdir(_candidate):
+                    _lib_dir = _candidate
+            if _lib_dir is not None and hasattr(os, "add_dll_directory"):
+                try:
+                    os.add_dll_directory(_lib_dir)
+                except OSError:
+                    pass
+            # Belt-and-suspenders: put the DLL dir on PATH for any loader that
+            # searches PATH instead of the add_dll_directory list.
+            if _lib_dir is not None:
+                os.environ["PATH"] = _lib_dir + os.pathsep + os.environ.get("PATH", "")
+
             from gpt4all import GPT4All  # imported lazily so this module loads
             # without gpt4all installed
 

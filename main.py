@@ -271,7 +271,7 @@ def run_agent(
     return 0
 
 
-def run_gui(cfg: Config, start_web: bool = False, start_display: bool = False, offline: bool = False) -> int:
+def run_gui(cfg: Config, start_web: bool = False, start_display: bool = False, offline: bool = False, config_path: str = "config.yaml") -> int:
     """Run Mark 3 agent mode in the Tkinter desktop GUI (Phase 8+).
 
     Launches the shared AgentLoop through the Tkinter chat GUI
@@ -348,7 +348,7 @@ def run_gui(cfg: Config, start_web: bool = False, start_display: bool = False, o
 
     voice_cfg = config_dict.get("voice", {}) if isinstance(config_dict, dict) else {}
     voice = VoiceRuntime.from_config(config_dict, dim=64) if voice_cfg.get("enabled", False) else None
-    app = GuiAgentApp(agent, voice=voice)
+    app = GuiAgentApp(agent, voice=voice, config_path=config_path)
     app.run()
 
     ks.stop()
@@ -496,7 +496,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_agent(cfg, start_web=args.web, start_display=args.display, offline=args.offline)
 
     if args.gui:
-        return run_gui(cfg, start_web=args.web, start_display=args.display, offline=args.offline)
+        return run_gui(cfg, start_web=args.web, start_display=args.display, offline=args.offline, config_path=args.config)
 
     return run_integration(cfg, args.soak)
 

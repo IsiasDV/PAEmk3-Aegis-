@@ -2,10 +2,10 @@
 
 
 a = Analysis(
-    ['gui_entry.py'],
+    ['C:/Users/conta/Documents/DayToDayProjects/Portable Artificial Employee Mark 3/aegis/gui_entry.py'],
     pathex=[],
     binaries=[],
-    datas=[],
+    datas=[('C:/Users/conta/Documents/DayToDayProjects/Portable Artificial Employee Mark 3/aegis/.venv/Lib/site-packages/gpt4all', 'gpt4all')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

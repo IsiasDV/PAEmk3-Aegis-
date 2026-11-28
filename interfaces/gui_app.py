@@ -263,7 +263,7 @@ def main(argv: list[str] | None = None) -> int:
 
     voice_cfg = config_dict.get("voice", {}) if isinstance(config_dict, dict) else {}
     voice = VoiceRuntime.from_config(config_dict, dim=64) if voice_cfg.get("enabled", False) else None
-    app = GuiAgentApp(agent, voice=voice)
+    app = GuiAgentApp(agent, voice=voice, config_path=args.config)
     app.run()
     return 0
 
