@@ -1,0 +1,1 @@
+"""Aegis display module: second-monitor workspace window."""

@@ -47,3 +47,7 @@
 ## D-0012: OpenCV package
 **Decision:** Use `opencv-contrib-python-headless==4.14.0.94` instead of `opencv-python-headless`.
 **Reason:** `opencv-python-headless` v5+ removed `cv2.CascadeClassifier` and `cv2.face`. The contrib package includes these modules needed for face detection (Haar cascade) and face recognition (LBPHFaceRecognizer).
+
+## D-0013: Self-modification sandbox policy
+**Decision:** Agent may only write into `agent_workspace/` (ALLOWED_WRITE_PATHS); core modules, `tools/`, `config.yaml`, and `selfmod/` are PROTECTED and never modifiable by the agent.
+**Reason:** Phase 8 (supervised self-coding) requires a safety boundary — the agent must not be able to edit its own tools/core to gain capability or bypass safety. Human approval remains required before any change is applied.

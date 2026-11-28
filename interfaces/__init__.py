@@ -1,0 +1,1 @@
+"""Aegis interfaces: terminal, web, API — all sharing one AgentLoop."""

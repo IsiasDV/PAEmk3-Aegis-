@@ -76,3 +76,51 @@ selfmod:
     - config.yaml (safety keys)
   allowed_write_paths:
     - agent_workspace/
+
+# --- Internet access (agent tools) ---
+internet:
+  enabled: true
+  timeout_seconds: 15
+
+# --- Monitor / second-monitor workspace ---
+monitor:
+  agent_monitor_index: 1          # 0-based index of the agent's monitor (default: second = 1)
+  fallback_fullscreen: false      # if only one monitor, use a labeled fallback window instead
+  display_width: null             # null = use monitor's native width
+  display_height: null            # null = use monitor's native height
+  capture_fps: 2                  # how often the agent can capture its monitor screen
+  input_clamped: true             # clamp mouse/keyboard to agent monitor bounds
+
+# --- Tool-calling agent ---
+agent:
+  max_steps_per_turn: 10          # hard cap on tool-calling loop iterations per user turn
+  rate_limit_ms: 500              # minimum ms between input actions (click/type/hotkey)
+  require_confirmation: true      # require confirmation for destructive actions
+  destructive_actions:
+    - shell.delete
+    - file.write
+    - file.delete
+    - shell.install
+  working_dir: agent_workspace    # shell commands are sandboxed here
+  system_prompt: |
+    You are a local AI agent. You have access to tools and must use them to help the user.
+    Follow the observe -> think -> choose tool -> act -> observe loop.
+    Always describe what you're doing and why. Be concise.
+    Available tools: {tools}
+    Current conversation: {conversation}
+    User input: {user_input}
+
+# --- Web interface (HTTP + WebSocket) ---
+web:
+  enabled: true
+  host: 127.0.0.1
+  port: 8765
+  chat_ui_path: /chat
+  api_prefix: /api
+  websocket_path: /ws
+
+# --- Voice (optional, toggled by config) ---
+voice:
+  enabled: false
+  stt_engine: vosk
+  tts_engine: piper

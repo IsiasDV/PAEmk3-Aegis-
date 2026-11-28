@@ -1,4 +1,40 @@
 # CHANGELOG
+## [2026-11-27 23:50] CHG-0016 — Mark 3 GUI application (Phase 8+ GUI surface)
+- Phase: Mark 3 / GUI (final phase wiring)
+- Files: created interfaces/gui_app.py
+- What & why: Wired the Mark 3 agent internals to a Windows-runnable Tkinter desktop GUI. The GUI runs the shared AgentLoop in a background thread and updates the chat UI via a thread-safe queue; launch via `python -m interfaces.gui_app`.
+- Commands run: py_compile interfaces/gui_app.py; pytest tests/ -q (100 passed)
+- Verification: GUI module compiles; full suite green (100 passed).
+- Rollback: n/a (new module)
+- Open issues: no --gui CLI flag in main.py yet; no automated GUI tests.
+
+## [2026-11-27 19:30] CHG-0015 — Phase 8 self-modification safety foundation
+- Phase: 8 (supervised self-coding)
+- Files: created selfmod/protected_paths.py, selfmod/__init__.py, tests/test_protected_paths.py
+- What & why: Implemented Phase 8 safety foundation — agent may only write into `agent_workspace/`; core modules, tools, config.yaml and selfmod/ are protected; `is_protected()` / `is_allowed_write()` with resolved-path prefix checks
+- Commands run: pytest tests/test_protected_paths.py -q
+- Verification: 8 new protected-path tests pass; agent_workspace edits allowed, core/tools/config/selfmod edits blocked
+- Rollback: n/a (new module only)
+- Open issues: full patch→test→sandbox→approve→apply→rollback pipeline not yet implemented (Phase 8 gate items b/c pending)
+
+## [2026-11-27 18:35] CHG-0014 — Agent error self-diagnosis + recovery
+- Phase: Mark 3 (agent self-sufficiency)
+- Files: modified brain/agent_loop.py (_record_error, tool/LLM failure handling, diagnostic follow-up), created tests/test_agent_loop.py
+- What & why: Agent can now read its own errors — tool failures recorded as `agent.error` episodes and trigger diagnostic follow-up (suggest logs.read/memory.read, retry or ask user); LLM failures recorded and surfaced as friendly error
+- Commands run: pytest tests/ -q
+- Verification: 3 new agent-loop tests pass; full suite green (92 passed incl. safe_tools agent-loop tests, later 100 passed incl. CHG-0015 tests)
+- Rollback: n/a (additive error-handling logic)
+- Open issues: none
+
+## [2026-11-27 18:05] CHG-0013 — Mark 3 internet-enabled tools + offline enforcement
+- Phase: Mark 3 (internet capability)
+- Files: modified config.yaml, main.py, tools/safe_tools.py, tests/test_safe_tools.py
+- What & why: Agent can now reach the internet (web.fetch, new web.search via DuckDuckGo) when enabled; offline mode via config/CLI blocks internet tools
+- Commands run: pytest tests/ -q
+- Verification: web tool tests pass; full suite green (85 passed at Phase 7 baseline + CHG-0013 web tests)
+- Rollback: n/a (additive internet tooling)
+- Open issues: web.search depends on DuckDuckGo HTML endpoints being scrapeable; fallback planned
+
 ## [2026-11-07 21:00] CHG-0010 — Phase 7 integration
 - Phase: 7
 - Files: created perception/integration.py, tests/test_integration.py; modified main.py, STATE.md

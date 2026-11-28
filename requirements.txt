@@ -6,9 +6,25 @@ sounddevice==0.5.6
 numpy==2.5.4
 PyYAML==6.0.3
 onnxruntime==1.31.0
-Pillow==12.3.0
+Pillow==13.0.0
 gpt4all==2.8.2
 vosk==0.3.45
 piper-tts==1.8.0
 pyttsx3==2.99
 pytest==9.2.0
+
+# Web interface
+fastapi==0.165.0
+uvicorn==0.54.0
+starlette==1.10.0
+websockets==17.4
+
+# Display / input / screen capture
+pynput==1.8.2
+six==1.17.0
+pyautogui==0.9.54
+mss==10.2.0
+screeninfo==0.8.1
+
+# HTTP client
+requests==2.34.2
